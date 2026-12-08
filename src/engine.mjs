@@ -14,11 +14,15 @@ const alertTypes=new Set(['Provider unavailable','Payment confirmed','Recovery b
 const leaseActive = order => order.status==='Confirmed' && Date.now()<Date.parse(order.confirmedAt)+leaseDuration;
 const names = ['Atlas Index','Beacon Search','Vector Archive'];
 
-export async function makeEngine({file, mode='sandbox', chain, env=process.env, providerRequest, demo=false, allowOperatorChange=false}) {
-  await mkdir(dirname(file),{recursive:true});
+export async function makeEngine({file, mode='sandbox', chain, env=process.env, providerRequest, demo=false, allowOperatorChange=false, persistence}) {
   let state;
-  try { state = JSON.parse(await readFile(file,'utf8')); } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+  if (persistence) {
+    state=await persistence.read();
+  } else {
+    await mkdir(dirname(file),{recursive:true});
+    try { state=JSON.parse(await readFile(file,'utf8')); } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
   }
   const sandbox = mode === 'sandbox';
   const initialPolicy = {maxPayment:2*unit,dailyLimit:5*unit,minUptime:99,allow:['beacon','vector']};
@@ -51,6 +55,7 @@ export async function makeEngine({file, mode='sandbox', chain, env=process.env, 
   state.workflows ??= [];
   state.readAlerts ??= [];
   const save = async () => {
+    if (persistence) return persistence.save(state);
     await writeFile(file+'.next',JSON.stringify(state,null,2),{mode:0o600});
     await rename(file+'.next',file);
   };
@@ -477,6 +482,7 @@ export async function makeEngine({file, mode='sandbox', chain, env=process.env, 
   }
   return {
     snapshot,
+    agentDigests() {return state.agentKeys.filter(item=>!item.revoked).map(item=>item.digest);},
     authenticateAgent(secret) {
       if (!/^relay_[A-Za-z0-9_-]{43}$/.test(secret)) return null;
       const fingerprint=digest(secret);

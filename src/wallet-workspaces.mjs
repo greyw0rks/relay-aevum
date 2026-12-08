@@ -11,6 +11,7 @@ const hashPattern = /^0x[0-9a-f]{64}$/i
 const sessionSeconds = 8 * 3600
 const dashboardCookie = 'relay_wallet'
 const chainId = 44005
+export const walletSessionToken = (headers) => headers.cookie?.match(/(?:^|;\s*)relay_wallet=([a-f0-9]{64})(?:;|$)/)?.[1]
 
 function ownerAddress(value) {
   if (typeof value !== 'string' || !isAddress(value)) throw Error('Select a valid wallet address.')
@@ -45,17 +46,17 @@ async function save(path, content) {
   await rename(path + '.next', path)
 }
 
-export async function createWalletWorkspaces({ env, root, local, providerReply, rpc = makePublicClient(env.RELAY_RPC) }) {
+export async function createWalletWorkspaces({ env, root, local, providerReply, rpc = makePublicClient(env.RELAY_RPC), hosted }) {
   const directory = env.RELAY_WALLET_DATA || join(root, 'data', 'wallets')
   const configured = env.RELAY_WALLET_ORIGIN ? new URL(env.RELAY_WALLET_ORIGIN) : null
   if (env.RELAY_WALLET_ENABLED === 'false' || (!local && !configured)) return null
   if (configured && (configured.protocol !== 'https:' && (!local || configured.protocol !== 'http:'))) {
     throw Error('Use an HTTPS origin for hosted wallet workspaces.')
   }
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+  if (!hosted) await mkdir(directory, { recursive: true, mode: 0o700 })
   const readContract = (address, contractAbi, functionName, args = []) =>
     rpc.readContract({ address, abi: contractAbi, functionName, args })
-  const { bytecode } = await read(join(root, 'src', 'treasury-deployment.json'))
+  const { bytecode } = hosted ?? await read(join(root, 'src', 'treasury-deployment.json'))
   const deployment = encodeDeployData({ abi: parseAbi(['constructor(address stablecoin)']), bytecode, args: [token] })
   const workspaces = new Map()
   const challenges = new Map()
@@ -99,6 +100,7 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
       workspace.chain = chain
       workspace.engine = await makeEngine({
         file: join(directory, key + '.state.json'), mode: 'aevum', chain, allowOperatorChange: true,
+        persistence: hosted ? { read: () => hosted.read('state'), save: (value) => hosted.save('state', value) } : undefined,
         env: { RELAY_FALLBACK_PAYEE: payees.beacon, RELAY_RESERVE_PAYEE: payees.vector },
         providerRequest: async (id, operation, data = {}) => providerReply(workspace.engine, 'aevum', id, operation, data.ref, data.text)
       })
@@ -107,17 +109,22 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
     return workspace
   }
 
-  for (const name of await readdir(directory)) {
-    if (!/^0x[a-f0-9]{40}\.wallet\.json$/.test(name)) continue
-    await loadWorkspace(ownerAddress(name.slice(0, 42)), await read(join(directory, name)))
-  }
-
   const configPath = (owner) => join(directory, owner.toLowerCase() + '.wallet.json')
+  const persistConfig = (owner, config) => hosted ? hosted.save('config', config) : save(configPath(owner), config)
+  if (hosted) {
+    const config = hosted.owner && await hosted.read('config')
+    if (config) await loadWorkspace(ownerAddress(hosted.owner), config)
+  } else {
+    for (const name of await readdir(directory)) {
+      if (!/^0x[a-f0-9]{40}\.wallet\.json$/.test(name)) continue
+      await loadWorkspace(ownerAddress(name.slice(0, 42)), await read(join(directory, name)))
+    }
+  }
   const prune = (map) => {
     const now = Date.now()
     for (const [key, value] of map) if (value.expires <= now) map.delete(key)
   }
-  const sessionToken = (req) => req.headers.cookie?.match(/(?:^|;\s*)relay_wallet=([a-f0-9]{64})(?:;|$)/)?.[1]
+  const sessionToken = (req) => walletSessionToken(req.headers)
   const origin = (req) => {
     if (configured) return configured.origin
     const url = new URL('http://' + req.headers.host)
@@ -133,9 +140,25 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
     return dashboardCookie + '=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age +
       (origin(req).startsWith('https:') ? '; Secure' : '')
   }
-  function authenticated(req) {
+  const records = (kind, map) => hosted ? {
+    get: (key) => hosted.authGet(kind, key),
+    set: (key, value) => hosted.authSet(kind, key, value),
+    delete: (key) => hosted.authDelete(kind, key)
+  } : {
+    get: (key) => map.get(key),
+    set: (key, value) => {
+      prune(map)
+      if (map.size >= (kind === 'challenge' ? 1000 : 5000)) return false
+      map.set(key, value)
+      return true
+    },
+    delete: (key) => map.delete(key)
+  }
+  const challengeRecords = records('challenge', challenges)
+  const sessionRecords = records('session', sessions)
+  async function authenticated(req) {
     const token = sessionToken(req)
-    const active = token && sessions.get(token)
+    const active = token && await sessionRecords.get(token)
     return active?.expires > Date.now() ? active.owner : null
   }
   async function verifyNetwork() {
@@ -174,12 +197,12 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
             throw Error('Revoke or let the current on-chain session expire before replacing its operator.')
           }
           const config = { ...current.config, key: generatePrivateKey(), retired: [...(current.config.retired || []), current.config.key] }
-          await save(configPath(owner), config)
+          await persistConfig(owner, config)
           await loadWorkspace(owner, config)
         })
       } else {
         const config = { key: generatePrivateKey() }
-        await save(configPath(owner), config)
+        await persistConfig(owner, config)
         await loadWorkspace(owner, config)
       }
     })
@@ -209,7 +232,7 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
         throw Error('The deployed treasury does not match your wallet and Aevum tUSD8.')
       }
       const config = { ...workspace.config, treasury, deploymentHash: hash }
-      await save(configPath(owner), config)
+      await persistConfig(owner, config)
       await loadWorkspace(owner, config)
     })
   }
@@ -259,12 +282,10 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
 
   async function handle(req, res, path, parse, json) {
     if (req.method === 'GET' && path === '/api/wallet/session') {
-      return json(res, 200, { enabled: true, owner: authenticated(req) })
+      return json(res, 200, { enabled: true, owner: await authenticated(req) })
     }
     if (req.method === 'POST') assertOrigin(req)
     if (req.method === 'POST' && path === '/api/wallet/challenge') {
-      prune(challenges)
-      if (challenges.size >= 1000) return json(res, 429, { error: 'Wallet sign-in is busy. Try again shortly.' })
       const { address } = await parse(req)
       const owner = ownerAddress(address)
       const nonce = randomBytes(16).toString('hex')
@@ -275,29 +296,31 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
         '\n\nSign in to your Relay workspace. This signature does not authorize spending.\n\nURI: ' + site + '/wallet' +
         '\nVersion: 1\nChain ID: 44005\nNonce: ' + nonce + '\nIssued At: ' + now.toISOString() +
         '\nExpiration Time: ' + new Date(expires).toISOString()
-      challenges.set(nonce, { owner, message, expires })
+      if (!await challengeRecords.set(nonce, { owner, message, expires })) {
+        return json(res, 429, { error: 'Wallet sign-in is busy. Try again shortly.' })
+      }
       return json(res, 200, { nonce, message })
     }
     if (req.method === 'POST' && path === '/api/wallet/sign-in') {
       const { nonce, signature } = await parse(req)
-      const challenge = challenges.get(nonce)
+      const challenge = typeof nonce === 'string' && /^[a-f0-9]{32}$/.test(nonce) && await challengeRecords.get(nonce)
       if (typeof signature !== 'string' || !/^0x[0-9a-f]{130}$/i.test(signature) ||
           !challenge || challenge.expires <= Date.now()) return json(res, 401, { error: 'Request a new wallet signature.' })
       const valid = await verifyMessage({ address: challenge.owner, message: challenge.message, signature }).catch(() => false)
-      if (!valid || !challenges.delete(nonce)) return json(res, 401, { error: 'Wallet signature was rejected.' })
-      prune(sessions)
+      if (!valid || !await challengeRecords.delete(nonce)) return json(res, 401, { error: 'Wallet signature was rejected.' })
       const previous = sessionToken(req)
-      if (previous) sessions.delete(previous)
-      if (sessions.size >= 5000) return json(res, 429, { error: 'Wallet sign-in is busy. Try again shortly.' })
+      if (previous) await sessionRecords.delete(previous)
       const active = randomBytes(32).toString('hex')
-      sessions.set(active, { owner: challenge.owner, expires: Date.now() + sessionSeconds * 1000 })
+      if (!await sessionRecords.set(active, { owner: challenge.owner, expires: Date.now() + sessionSeconds * 1000 })) {
+        return json(res, 429, { error: 'Wallet sign-in is busy. Try again shortly.' })
+      }
       res.setHeader('Set-Cookie', cookie(req, active, sessionSeconds))
       return json(res, 200, { owner: challenge.owner })
     }
-    const owner = authenticated(req)
+    const owner = await authenticated(req)
     if (!owner) return json(res, 401, { error: 'Connect and sign in with your wallet.' })
     if (req.method === 'POST' && path === '/api/wallet/sign-out') {
-      sessions.delete(sessionToken(req))
+      await sessionRecords.delete(sessionToken(req))
       res.setHeader('Set-Cookie', cookie(req, '', 0))
       return json(res, 200, {})
     }
@@ -339,6 +362,7 @@ export async function createWalletWorkspaces({ env, root, local, providerReply, 
 
   return {
     handle,
+    workspaceEngine: () => hosted?.owner && workspaces.get(hosted.owner.toLowerCase())?.engine,
     agentEngine(secret) {
       if (!/^relay_[a-zA-Z0-9_-]{43}$/.test(secret)) return null
       for (const workspace of workspaces.values()) if (workspace.engine?.authenticateAgent(secret)) return workspace.engine

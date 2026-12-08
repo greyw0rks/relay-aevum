@@ -9,3 +9,5 @@ __pycache__/
 out/
 cache/
 pages-dist/
+.env.local
+.env.*.local

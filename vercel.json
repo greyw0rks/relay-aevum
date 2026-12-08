@@ -1,9 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build-pages.mjs",
+  "buildCommand": "RELAY_WALLET_PROXY=1 node scripts/build-pages.mjs",
   "outputDirectory": "pages-dist",
   "framework": null,
   "rewrites": [
+    {
+      "source": "/api/wallet/:path*",
+      "destination": "https://kindhearted-dog-268.convex.site/api/wallet/:path*"
+    },
+    {
+      "source": "/api/agent/:path*",
+      "destination": "https://kindhearted-dog-268.convex.site/api/agent/:path*"
+    },
     {
       "source": "/app/:path*",
       "destination": "/index.html"

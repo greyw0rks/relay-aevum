@@ -29,7 +29,7 @@ await cp('node_modules/lucide-static/icons', join(output, 'icon'), { recursive: 
 await build({
   entryPoints: ['scripts/pages-runtime.mjs'], outfile: join(output, 'pages-runtime.js'), bundle: true,
   minify: true, format: 'esm', platform: 'browser', target: 'es2022',
-  define: { __RELAY_PAGES_BASE__: JSON.stringify(base) },
+  define: { __RELAY_PAGES_BASE__: JSON.stringify(base), __RELAY_WALLET_PROXY__: JSON.stringify(process.env.RELAY_WALLET_PROXY === '1') },
   plugins: [{
     name: 'browser-storage',
     setup(builder) {

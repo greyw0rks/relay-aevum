@@ -50,6 +50,9 @@ window.fetch = async (input, options) => {
   const url = new URL(typeof input === 'string' ? input : input.url || input.href, location.href)
   const path = sitePath(url.pathname)
   if (url.origin !== location.origin || !path.startsWith('/api/')) return nativeFetch(input, options)
+  if (__RELAY_WALLET_PROXY__ && (path.startsWith('/api/wallet/') || path.startsWith('/api/agent/'))) {
+    return nativeFetch(input, options)
+  }
   if (path.startsWith('/api/wallet/')) {
     return json({ error: 'Wallet settlement is available in the Node deployment. This public preview is a browser sandbox.' }, 503)
   }

@@ -35,8 +35,9 @@ Autonomous agents rely on APIs and other infrastructure they cannot always count
 
 ## Submission links
 
-- **Website** · https://greyw0rks.github.io/relay-aevum/
+- **Website** · https://relay-aevum.vercel.app/
+- **Browser sandbox** · https://greyw0rks.github.io/relay-aevum/
 - **GitHub repository** · https://github.com/greyw0rks/relay-aevum
 - **Logo** · assets/Relay-logo.svg
 
-The public website runs the sandbox engine in the browser, with simulated funds and providers. Wallet-managed treasuries, external agent API access, and background recovery outside the browser require the Node deployment documented in the repository.
+The Vercel site uses Convex Node actions for Aevum wallet workspaces, agent endpoints, and scheduled settlement reconciliation. The GitHub Pages sandbox uses simulated funds.

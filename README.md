@@ -1,8 +1,8 @@
 # Relay
 
-[Try the browser sandbox](https://greyw0rks.github.io/relay-aevum/) · [Project description](SUBMISSION.md)
+[Live Vercel site](https://relay-aevum.vercel.app/) · [Browser sandbox](https://greyw0rks.github.io/relay-aevum/) · [Project description](SUBMISSION.md)
 
-The public sandbox runs its local ledger in the browser. A persistent Node deployment is required for wallet settlement, external agent API access, and unattended background reconciliation.
+GitHub Pages runs its sandbox ledger in the browser. The Vercel site connects wallet workspaces to Convex Node actions and scheduled reconciliation. The Docker image also supports standalone deployments.
 
 Relay keeps agents running when a data provider fails. It picks an eligible replacement, buys access within an operator’s spending policy, verifies delivery, and runs the original task against the replacement. The console records health probes, decisions, orders, provider leases, receipts, and task-level expenses.
 
@@ -63,6 +63,11 @@ A reservation is persisted before signing. Relay writes the signed transaction a
 The contract enforces per-payment caps, calendar-day caps in UTC, lifetime session caps, exact recipients, and expiry. A revoked address cannot be reauthorized. Give each new session a fresh operator address. For Aevum, use the owner CLI to revoke the contract session or pause chain settlement. The console controls Relay’s local permission to initiate purchases.
 
 ## Connect a wallet in the browser
+
+Use [Connect wallet on the Vercel site](https://relay-aevum.vercel.app/wallet) for the hosted Aevum workflow. Vercel forwards wallet and scoped agent requests to Convex on the same browser origin. Convex stores encrypted workspace snapshots, handles Node-based signing and receipt verification, and checks queued work every minute. Wallet owners sign and fund their own transactions.
+
+For another Convex deployment, set RELAY_WALLET_ORIGIN to the public Vercel origin, RELAY_WALLET_STORAGE_SECRET to a private 32-byte hex key, and RELAY_FALLBACK_PAYEE and RELAY_RESERVE_PAYEE to the testnet payout addresses. Back up the storage key securely. Update the API rewrite destinations in vercel.json to the new Convex HTTP actions URL.
+
 
 Open **Connect wallet** from the landing page or the workspace toolbar. Select an injected Ethereum-compatible wallet, switch to QDay Aevum, and sign in. Relay creates a separate workspace and a dedicated delegated operator for that wallet. The owner key stays in the wallet.
 
