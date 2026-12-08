@@ -1,0 +1,20 @@
+name: Verify Relay
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: npm ci
+      - run: npm run compile
+      - run: RELAY_ANVIL="$(command -v anvil)" npm test
+      - run: docker build -t relay-test .

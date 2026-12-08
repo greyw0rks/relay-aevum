@@ -1,0 +1,11 @@
+node_modules/
+data/
+artifacts/
+.env
+coverage/
+
+operator.env
+__pycache__/
+out/
+cache/
+pages-dist/

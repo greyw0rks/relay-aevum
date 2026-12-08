@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-type="software" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#E7EAF2" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta
+      name="description"
+      content="Relay keeps autonomous agents running with policy-controlled infrastructure procurement and automatic provider recovery."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Relay · Keep agents running" />
+    <meta
+      property="og:description"
+      content="Policy-controlled infrastructure procurement and recovery for autonomous agents."
+    />
+    <title>Relay · Keep agents running</title>
+    <link rel="icon" href="/relay.svg" type="image/svg+xml" />
+    <link rel="preload" href="/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/entry.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div id="app">
+      <main id="main" class="loading initial-loading" aria-busy="true">
+        <div><img src="/relay.svg" alt="" />Loading Relay</div>
+        <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+      </main>
+    </div>
+    <dialog id="dialog"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

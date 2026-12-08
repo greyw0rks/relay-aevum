@@ -1,0 +1,69 @@
+openapi: 3.1.0
+info:
+  title: Relay Agent API
+  version: 0.1.0
+servers:
+  - url: http://localhost:4173
+security:
+  - AgentKey: []
+paths:
+  /api/agent/run:
+    post:
+      operationId: runAgentTask
+      summary: Run a bounded data workload and initiate recovery if required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [input, requestKey]
+              properties:
+                input: {type: string, minLength: 1, maxLength: 300}
+                requestKey: {type: string, pattern: '^[a-zA-Z0-9:_-]{1,96}$'}
+      responses:
+        '200':
+          description: Task state and optional incident reference
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaskResponse'}
+        '400': {description: Invalid workload or reused request key with different input}
+        '401': {description: Agent key missing, invalid, or revoked}
+  /api/agent/tasks/{id}:
+    get:
+      operationId: getAgentTask
+      summary: Read a task belonging to the authenticated agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^task-[a-z0-9-]+$'}
+      responses:
+        '200':
+          description: Task snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaskResponse'}
+        '401': {description: Agent key missing, invalid, or revoked}
+        '404': {description: Task unavailable to this agent}
+components:
+  securitySchemes:
+    AgentKey:
+      type: http
+      scheme: bearer
+  schemas:
+    TaskResponse:
+      type: object
+      required: [task]
+      properties:
+        incident: {type: string}
+        task:
+          type: object
+          required: [id, agent, input, at, status]
+          properties:
+            id: {type: string}
+            agent: {type: string}
+            input: {type: string}
+            at: {type: string, format: date-time}
+            status: {type: string}
+            result: {type: object}

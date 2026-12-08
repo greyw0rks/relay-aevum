@@ -1,0 +1,28 @@
+{
+  "name": "relay-infrastructure",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "compile": "node scripts/contract.mjs compile",
+    "chain": "node --env-file-if-exists=.env scripts/contract.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "lucide-static": "^1.88.0",
+    "viem": "^2.58.10",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "solc": "0.8.30"
+  }
+}
