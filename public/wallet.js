@@ -288,12 +288,16 @@ function render() {
       '<a class="button" href="https://wiki.qday.info/Knowledge/reference/chains" target="_blank" rel="noopener">Aevum network guide</a>')}</div></div>
     ${setup()}
   </main></div>`
+  root.setAttribute('aria-busy', String(busy))
+  if (busy) root.querySelectorAll('button').forEach((item) => { item.disabled = true })
   if (focused) [...root.querySelectorAll('[data-wallet]')].find((item) => item.dataset.wallet === focused)?.focus({ preventScroll:true })
 }
 
 async function operate(task) {
   if (busy) return
   busy = true
+  root.setAttribute('aria-busy', 'true')
+  root.querySelectorAll('button').forEach((item) => { item.disabled = true })
   message = error = ''
   try { await task() } catch (cause) {
     error = cause.code === 4001 ? 'Wallet request cancelled.' : cause.message
