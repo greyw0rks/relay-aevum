@@ -82,8 +82,9 @@ export const writeFile = internalMutation({
     if (lease?.token !== token || lease.expires <= Date.now()) throw Error('Workspace write lease expired.')
     const wallet = await ctx.db.query('relayWallets').withIndex('by_owner', q => q.eq('owner', owner)).unique()
     if (wallet) {
+      const previous = wallet[file]
       await ctx.db.patch(wallet._id, {[file]: blob, active: active ?? wallet.active})
-      if (wallet[file]) await ctx.storage.delete(wallet[file]!)
+      if (previous) await ctx.storage.delete(previous)
     } else await ctx.db.insert('relayWallets', {owner, active: active ?? false, [file]: blob})
     return null
   }
